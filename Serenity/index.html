@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1713">
+<title>Serenity</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root{--bg:#0f1713;--bg2:#17231c;--forest:#2f4a3a;--sage:#9caf88;--cream:#efe8d6;--mut:#8a948b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--cream);font:16px/1.4 system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+h1,h2{font-family:Georgia,'Iowan Old Style',serif;font-weight:400;letter-spacing:.04em}
+h1{margin:0;font-size:1.9rem;color:var(--sage)}h2{margin:4px 4px 10px;font-size:1.3rem}
+header{display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 14px) 20px 6px}
+main{flex:1;overflow-y:auto;padding:8px 16px 16px}
+.bar{display:flex;gap:8px;margin:8px 0 12px}
+input{flex:1;min-width:0;background:var(--bg2);border:1px solid var(--forest);color:var(--cream);border-radius:14px;padding:12px 14px;font-size:1rem}
+.btn{background:var(--sage);color:#14201a;border:0;border-radius:14px;padding:0 16px;font-weight:600;min-height:44px}
+.btn.ghost{background:none;color:var(--sage);border:1px solid var(--forest)}
+.row{display:flex;align-items:center;gap:4px;padding:4px 6px;border-radius:14px;animation:in .25s}
+.row.on{background:var(--forest)}
+.tt{flex:1;min-width:0;padding:8px 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tt small{display:block;color:var(--mut)}
+.ic{background:none;border:0;color:var(--cream);width:44px;height:44px;display:grid;place-items:center;border-radius:50%;position:relative}
+svg{width:22px;height:22px;fill:currentColor}
+.fv svg{fill:var(--sage)}.ic.big{width:56px;height:56px;background:var(--sage);color:#14201a}.ic.big svg{width:28px;height:28px}
+.note,.empty{color:var(--mut);padding:8px 6px}
+#sb{position:absolute;bottom:2px;right:0;font-size:.65rem;color:var(--sage)}
+#pbar{background:var(--bg2);border-top:1px solid var(--forest);padding:10px 16px 6px}
+#now{text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:Georgia,serif}
+.pr{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:.8rem}
+input[type=range]{padding:0;border:0;background:none;accent-color:var(--sage);height:28px}
+.ct{display:flex;justify-content:center;align-items:center;gap:18px}
+nav{display:flex;background:var(--bg2);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border:0;color:var(--mut);padding:14px 0;font-size:.8rem}
+nav .on{color:var(--sage);font-weight:600}
+#sheet{position:fixed;inset:0;background:#000a;display:flex;align-items:flex-end;z-index:9;animation:in .2s}
+#sheet div{background:var(--bg2);width:100%;border-radius:20px 20px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom) + 16px)}
+#sheet h3{margin:0 0 8px;font-family:Georgia,serif;font-weight:400;color:var(--sage)}
+#sheet button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--cream);padding:14px 6px;font-size:1rem;border-top:1px solid var(--forest)}
+@keyframes in{from{opacity:0;transform:translateY(4px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body>
+<header><h1>Serenity</h1><button class="ic" id="sleep" aria-label="Minuteur de sommeil"><svg viewBox="0 0 24 24"><path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5z"/></svg><span id="sb"></span></button></header>
+<main id="main"></main>
+<section id="pbar">
+ <div id="now">Aucun morceau</div>
+ <div class="pr"><span id="tc">0:00</span><input id="seek" type="range" min="0" max="100" value="0" step="0.1" aria-label="Progression"><span id="td">0:00</span></div>
+ <div class="ct"><button class="ic" id="prev" aria-label="Précédent"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM20 6v12L9.5 12z"/></svg></button><button class="ic big" id="pp" aria-label="Lecture / pause"></button><button class="ic" id="next" aria-label="Suivant"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM4 6v12l10.5-6z"/></svg></button></div>
+</section>
+<nav id="nav"></nav>
+<input id="file" type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac" multiple hidden>
+<audio id="au" preload="metadata"></audio>
+<script>
+const $=s=>document.querySelector(s),au=$('#au');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const I={play:'<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',pause:'<svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>',
+heart:'<svg viewBox="0 0 24 24"><path d="M12 21s-7-4.4-9.5-9C1 8.5 3 5 6.5 5c2 0 3.5 1 5.5 3 2-2 3.5-3 5.5-3C21 5 23 8.5 21.5 12 19 16.6 12 21 12 21z"/></svg>',
+more:'<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>'};
+const TABS={lib:'Bibliothèque',fav:'Favoris',pl:'Playlists',yt:'YouTube'};
+let db,songs=[],favs=new Set(),pls=[],tab='lib',openPl=null,q='',queue=[],cur=-1,end=0;
+const byId=id=>songs.find(s=>s.id===id),plOf=id=>pls.find(p=>p.id===id);
+const idb=()=>new Promise((ok,ko)=>{const r=indexedDB.open('serenity',1);r.onupgradeneeded=()=>{r.result.createObjectStore('songs',{keyPath:'id',autoIncrement:true});r.result.createObjectStore('kv')};r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)});
+const req=(st,mode,fn)=>new Promise((ok,ko)=>{const t=db.transaction(st,mode),r=fn(t.objectStore(st));t.oncomplete=()=>ok(r&&r.result);t.onerror=()=>ko(t.error)});
+const save=()=>req('kv','readwrite',s=>{s.put([...favs],'favs');return s.put(pls,'pls')});
+const fmt=t=>isFinite(t)?Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'):'0:00';
+
+function sheet(title,items){const d=document.createElement('div');d.id='sheet';
+ d.innerHTML='<div><h3>'+esc(title)+'</h3></div>';const box=d.firstChild;
+ items.forEach(([l,f])=>{const b=document.createElement('button');b.textContent=l;b.onclick=()=>{d.remove();f&&f()};box.appendChild(b)});
+ d.onclick=e=>{if(e.target===d)d.remove()};document.body.appendChild(d)}
+
+function nav(){$('#nav').innerHTML=Object.entries(TABS).map(([k,v])=>`<button data-t="${k}" class="${k===tab?'on':''}">${v}</button>`).join('')}
+function render(){nav();let h='';
+ if(tab==='lib')h=`<div class="bar"><input id="q" type="search" placeholder="Rechercher un morceau" value="${esc(q)}"><button class="btn" id="imp">Importer</button></div>`;
+ else if(tab==='pl'&&!openPl)h='<div class="bar"><input id="npl" placeholder="Nom de la playlist" maxlength="40"><button class="btn" id="cpl">Créer</button></div>';
+ else if(tab==='pl')h=`<div class="bar"><button class="btn ghost" id="back">‹ Retour</button><button class="btn ghost" id="dpl">Supprimer la playlist</button></div><h2>${esc(plOf(openPl).name)}</h2>`;
+ else if(tab==='yt')h='<div class="bar"><input id="yq" type="search" placeholder="Artiste, titre ou lien YouTube"><button class="btn" id="yg">Chercher</button></div><p class="note">Une recherche ou un lien YouTube s’ouvre dans YouTube (nouvel onglet ou appli YouTube). Serenity ne télécharge rien depuis YouTube : pour écouter ici, importe tes propres fichiers audio.</p>';
+ $('#main').innerHTML=h+'<div id="list"></div>';list();
+ $('#q')&&($('#q').oninput=e=>{q=e.target.value;list()});
+ $('#imp')&&($('#imp').onclick=()=>$('#file').click());
+ $('#cpl')&&($('#cpl').onclick=newPl);$('#npl')&&($('#npl').onkeydown=e=>{if(e.key==='Enter')newPl()});
+ $('#back')&&($('#back').onclick=()=>{openPl=null;render()});
+ $('#dpl')&&($('#dpl').onclick=()=>confirm('Supprimer cette playlist ?')&&(pls=pls.filter(p=>p.id!==openPl),openPl=null,save(),render()));
+ const go=()=>{const v=$('#yq').value.trim();if(!v)return;const link=/^(https?:\/\/)?((www|m|music)\.)?(youtube\.com|youtu\.be)\//i.test(v);window.open(link?(/^https?:/i.test(v)?v:'https://'+v):'https://www.youtube.com/results?search_query='+encodeURIComponent(v),'_blank','noopener')};
+ $('#yg')&&($('#yg').onclick=go,$('#yq').onkeydown=e=>{if(e.key==='Enter')go()})}
+function newPl(cb){const el=$('#npl');const n=(typeof cb==='function'?prompt('Nom de la playlist'):el.value).trim();if(!n)return;
+ const p={id:Date.now(),name:n,ids:[]};pls.push(p);save();if(typeof cb==='function')return cb(p);el.value='';list()}
+const empty=t=>`<p class="empty">${t}</p>`;
+function row(id){const s=byId(id);return `<div class="row ${queue[cur]===id?'on':''}" data-id="${id}"><div class="tt" data-a="play">${esc(s.name)}</div><button class="ic ${favs.has(id)?'fv':''}" data-a="fav" aria-label="Favori">${I.heart}</button><button class="ic" data-a="menu" aria-label="Options">${I.more}</button></div>`}
+function ids(){if(tab==='lib')return songs.filter(s=>s.name.toLowerCase().includes(q.toLowerCase())).map(s=>s.id);
+ if(tab==='fav')return songs.filter(s=>favs.has(s.id)).map(s=>s.id);
+ return openPl?plOf(openPl).ids.filter(byId):[]}
+function list(){const L=$('#list');if(!L||tab==='yt')return;
+ if(tab==='pl'&&!openPl){L.innerHTML=pls.length?pls.map(p=>`<div class="row" data-pl="${p.id}"><div class="tt">${esc(p.name)}<small>${p.ids.length} morceau(x)</small></div></div>`).join(''):empty('Aucune playlist pour le moment.');return}
+ const a=ids();L.innerHTML=a.length?a.map(row).join(''):empty(tab==='lib'?(songs.length?'Aucun résultat.':'Ta bibliothèque est vide. Appuie sur « Importer » pour ajouter de la musique depuis ton téléphone.'):tab==='fav'?'Aucun favori pour le moment.':'Cette playlist est vide. Ajoute des morceaux depuis la bibliothèque (⋮).')}
+$('#main').addEventListener('click',e=>{const pl=e.target.closest('[data-pl]');if(pl){openPl=+pl.dataset.pl;return render()}
+ const r=e.target.closest('.row[data-id]');if(!r)return;const id=+r.dataset.id,a=e.target.closest('[data-a]')?.dataset.a;
+ if(a==='play')return play(id,ids());
+ if(a==='fav'){favs.has(id)?favs.delete(id):favs.add(id);save();return list()}
+ if(a==='menu')menu(id)});
+function menu(id){const it=[['Ajouter à une playlist',()=>pick(id)]];
+ if(tab==='pl')it.push(['Retirer de cette playlist',()=>{const p=plOf(openPl);p.ids=p.ids.filter(x=>x!==id);save();list()}]);
+ it.push(['Supprimer de la bibliothèque',()=>del(id)],['Annuler']);sheet(byId(id).name,it)}
+function pick(id){const add=p=>{if(!p.ids.includes(id))p.ids.push(id);save();list()};
+ sheet('Ajouter à…',[...pls.map(p=>[p.name,()=>add(p)]),['＋ Nouvelle playlist',()=>newPl(add)],['Annuler']])}
+async function del(id){if(!confirm('Supprimer ce morceau de l’appareil ?'))return;
+ await req('songs','readwrite',s=>s.delete(id));songs=songs.filter(s=>s.id!==id);favs.delete(id);pls.forEach(p=>p.ids=p.ids.filter(x=>x!==id));save();
+ if(queue[cur]===id){au.pause();au.removeAttribute('src');$('#now').textContent='Aucun morceau';queue=[];cur=-1}list()}
+$('#nav').onclick=e=>{const t=e.target.dataset.t;if(t){tab=t;openPl=null;render()}};
+$('#file').onchange=async e=>{let n=0;for(const f of e.target.files){
+ if(!/^audio\//.test(f.type)&&!/\.(mp3|m4a|aac|ogg|opus|wav|flac)$/i.test(f.name))continue;
+ const rec={name:f.name.replace(/\.[^.]+$/,''),blob:f,added:Date.now()};
+ try{rec.id=await req('songs','readwrite',s=>s.add(rec));songs.push(rec);n++}catch(x){alert('Import impossible : '+f.name+' (stockage plein ?)')}}
+ e.target.value='';navigator.storage?.persist?.();list();n&&sheet(n+' morceau(x) importé(s)',[['OK']])};
+
+function play(id,l){queue=l;cur=l.indexOf(id);load()}
+function load(){const s=byId(queue[cur]);if(!s)return;if(au.dataset.u)URL.revokeObjectURL(au.dataset.u);
+ au.dataset.u=au.src=URL.createObjectURL(s.blob);au.play().catch(()=>{});$('#now').textContent=s.name;list();
+ if('mediaSession'in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:s.name,artist:'Serenity'})}
+const next=()=>{if(!queue.length)return;cur=(cur+1)%queue.length;load()};
+const prev=()=>{if(!queue.length)return;if(au.currentTime>3)au.currentTime=0;else{cur=(cur-1+queue.length)%queue.length;load()}};
+$('#next').onclick=next;$('#prev').onclick=prev;
+$('#pp').onclick=()=>{if(cur<0){const a=ids();return a.length?play(a[0],a):0}au.paused?au.play():au.pause()};
+$('#seek').oninput=e=>{if(isFinite(au.duration))au.currentTime=e.target.value/100*au.duration};
+au.onplay=()=>{if(end&&Date.now()>=end)setTimer(0);$('#pp').innerHTML=I.pause};au.onpause=()=>$('#pp').innerHTML=I.play;au.onended=next;
+au.onloadedmetadata=()=>$('#td').textContent=fmt(au.duration);
+au.ontimeupdate=()=>{$('#tc').textContent=fmt(au.currentTime);if(isFinite(au.duration))$('#seek').value=au.currentTime/au.duration*100;
+ if(end){if(Date.now()>=end){au.pause();setTimer(0)}else $('#sb').textContent=Math.ceil((end-Date.now())/60000)+'′'}};
+function setTimer(m){end=m?Date.now()+m*60000:0;$('#sb').textContent=m?m+'′':''}
+$('#sleep').onclick=()=>sheet('Minuteur de sommeil',[...[15,30,45,60].map(m=>[m+' minutes',()=>setTimer(m)]),['Désactiver',()=>setTimer(0)]]);
+if('mediaSession'in navigator){const m=navigator.mediaSession;m.setActionHandler('play',()=>au.play());m.setActionHandler('pause',()=>au.pause());m.setActionHandler('previoustrack',prev);m.setActionHandler('nexttrack',next)}
+(async()=>{$('#pp').innerHTML=I.play;try{db=await idb();songs=await req('songs','readonly',s=>s.getAll())||[];
+ favs=new Set(await req('kv','readonly',s=>s.get('favs'))||[]);pls=await req('kv','readonly',s=>s.get('pls'))||[]}
+ catch(e){alert('Stockage local indisponible : la bibliothèque ne sera pas conservée.')}
+ render();if('serviceWorker'in navigator)navigator.serviceWorker.register('service-worker.js')})();
+</script></body></html>
